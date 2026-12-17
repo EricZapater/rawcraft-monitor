@@ -8,7 +8,7 @@ import {
   CircularProgress,
 } from '@mui/material';
 import { useAlertsStore } from '../store';
-import type { AlertStatus, AlertCategory, AlertSeverity, Alert } from '../api';
+import type { AlertStatus, AlertType, AlertCategory, AlertSeverity, Alert } from '../api';
 import { useServersStore } from '../../servers/store';
 
 function formatDuration(firedAt: string, resolvedAt?: string | null): string {
@@ -38,6 +38,7 @@ export const AlertsView: React.FC = () => {
   const { servers, fetchServers } = useServersStore();
 
   const [viewMode, setViewMode] = useState<'table' | 'email'>('table');
+  const [alertTypeFilter, setAlertTypeFilter] = useState<AlertType | ''>('');
   const [serverFilter, setServerFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<AlertStatus | ''>('');
   const [categoryFilter, setCategoryFilter] = useState<AlertCategory | ''>('');
@@ -51,13 +52,14 @@ export const AlertsView: React.FC = () => {
 
   useEffect(() => {
     void fetchAlerts({
+      alert_type: alertTypeFilter || undefined,
       server_id: serverFilter || undefined,
       status: statusFilter || undefined,
       category: categoryFilter || undefined,
       severity: severityFilter || undefined,
       limit: 100,
     });
-  }, [serverFilter, statusFilter, categoryFilter, severityFilter, fetchAlerts]);
+  }, [alertTypeFilter, serverFilter, statusFilter, categoryFilter, severityFilter, fetchAlerts]);
 
   const handleAck = async (alertItem: Alert) => {
     setAckingId(alertItem.id);
@@ -160,9 +162,27 @@ export const AlertsView: React.FC = () => {
             }}
           >
             <select
+              aria-label="Filtra per tipus d'origen"
+              value={alertTypeFilter}
+              onChange={(e) => setAlertTypeFilter(e.target.value as AlertType | '')}
+              style={{
+                padding: '8px 12px',
+                border: '1px solid #e2e8f0',
+                borderRadius: 6,
+                fontSize: 13,
+                background: '#ffffff',
+              }}
+            >
+              <option value="">Origen: Tots (Servidors + Cloud)</option>
+              <option value="SERVER">Només Servidors</option>
+              <option value="CLOUD_PROVIDER">Només Consums Cloud</option>
+            </select>
+
+            <select
               aria-label="Filtra per servidor"
               value={serverFilter}
               onChange={(e) => setServerFilter(e.target.value)}
+              disabled={alertTypeFilter === 'CLOUD_PROVIDER'}
               style={{
                 padding: '8px 12px',
                 border: '1px solid #e2e8f0',
@@ -208,12 +228,13 @@ export const AlertsView: React.FC = () => {
                 background: '#ffffff',
               }}
             >
-              <option value="">Categoria: Totes (HOST, DOCKER, HTTP, POSTGRES, HEARTBEAT)</option>
+              <option value="">Categoria: Totes (HOST, DOCKER, HTTP, POSTGRES, HEARTBEAT, CLOUD_USAGE)</option>
               <option value="HOST">HOST</option>
               <option value="DOCKER">DOCKER</option>
               <option value="HTTP_ENDPOINT">HTTP_ENDPOINT</option>
               <option value="POSTGRES">POSTGRES</option>
               <option value="HEARTBEAT">HEARTBEAT</option>
+              <option value="CLOUD_USAGE">CLOUD_USAGE</option>
             </select>
 
             <select
@@ -256,7 +277,7 @@ export const AlertsView: React.FC = () => {
                       Estat
                     </th>
                     <th style={{ padding: '12px 16px', fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                      Servidor
+                      Origen
                     </th>
                     <th style={{ padding: '12px 16px', fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
                       Categoria &amp; Recurs
@@ -316,7 +337,28 @@ export const AlertsView: React.FC = () => {
                             </Box>
                           </td>
                           <td style={{ padding: '14px 16px', fontWeight: 600 }}>
-                            {item.server_name}
+                            {item.alert_type === 'CLOUD_PROVIDER' ? (
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                                <Box
+                                  component="span"
+                                  sx={{
+                                    bgcolor: '#fff7ed',
+                                    color: '#c2410c',
+                                    border: '1px solid #fed7aa',
+                                    px: 0.75,
+                                    py: 0.15,
+                                    borderRadius: '4px',
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  CLOUD
+                                </Box>
+                                <span>{item.cloud_provider_name || 'Proveïdor Cloud'}</span>
+                              </Box>
+                            ) : (
+                              item.server_name
+                            )}
                           </td>
                           <td style={{ padding: '14px 16px' }}>
                             <Box
@@ -458,7 +500,10 @@ export const AlertsView: React.FC = () => {
             </Box>
             <Typography sx={{ fontSize: 13, color: '#64748b', mb: 1.75, lineHeight: 1.6 }}>
               <strong>Assumpte:</strong> [FIRING][{sampleAlert?.severity || 'CRITICAL'}]{' '}
-              {sampleAlert?.server_name || 'srv-hetzner-02'} — {sampleAlert?.title || 'Docker `nasc-backend` caigut (exited 137)'}
+              {sampleAlert?.alert_type === 'CLOUD_PROVIDER'
+                ? sampleAlert.cloud_provider_name || 'Cloudflare'
+                : sampleAlert?.server_name || 'srv-hetzner-02'}{' '}
+              — {sampleAlert?.title || 'Docker `nasc-backend` caigut (exited 137)'}
               <br />
               <strong>Per a:</strong> eric@rawcraft.cat, marc@rawcraft.cat
             </Typography>
@@ -476,18 +521,13 @@ export const AlertsView: React.FC = () => {
                 m: 0,
               }}
             >
-              {`ALERTA OBERTA — RAWCRAFT MONITOR AGENT
+              {`ALERTA OBERTA — RAWCRAFT MONITOR
 ========================================
-Servidor:   ${sampleAlert?.server_name || 'srv-hetzner-02'}
+Origen:     ${sampleAlert?.alert_type === 'CLOUD_PROVIDER' ? `${sampleAlert.cloud_provider_name || 'Cloudflare'} (Cloud)` : sampleAlert?.server_name || 'srv-hetzner-02'}
 Categoria:  ${sampleAlert?.category || 'DOCKER'}
 Recurs:     ${sampleAlert?.target_name || 'nasc-backend'}
 Detall:     ${sampleAlert?.message || 'exited (exit_code: 137 - OOMKilled)'}
 Detectat:   ${sampleAlert?.fired_at || '2026-11-11 09:41:15 CET'}
-
-Context del servidor en el moment de l'alerta:
-  System load:  0.42          Processes: 142
-  Usage of /:   41.2%         Memory:    62%
-  Swap usage:   4%            SO:        Linux
 
 No s'enviaran més correus per aquesta incidència
 fins que la mètrica o servei torni a la normalitat.`}
@@ -512,8 +552,11 @@ fins que la mètrica o servei torni a la normalitat.`}
               </Box>
             </Box>
             <Typography sx={{ fontSize: 13, color: '#64748b', mb: 1.75, lineHeight: 1.6 }}>
-              <strong>Assumpte:</strong> [RESOLVED] {sampleAlert?.server_name || 'srv-hetzner-02'} —{' '}
-              {sampleAlert?.target_name || 'nasc-backend'} recuperat
+              <strong>Assumpte:</strong> [RESOLVED]{' '}
+              {sampleAlert?.alert_type === 'CLOUD_PROVIDER'
+                ? sampleAlert.cloud_provider_name || 'Cloudflare'
+                : sampleAlert?.server_name || 'srv-hetzner-02'}{' '}
+              — {sampleAlert?.target_name || 'nasc-backend'} recuperat
               <br />
               <strong>Per a:</strong> eric@rawcraft.cat, marc@rawcraft.cat
             </Typography>
@@ -531,12 +574,12 @@ fins que la mètrica o servei torni a la normalitat.`}
                 m: 0,
               }}
             >
-              {`INCIDÈNCIA RESOLTA — RAWCRAFT MONITOR AGENT
+              {`INCIDÈNCIA RESOLTA — RAWCRAFT MONITOR
 =============================================
-Servidor:   ${sampleAlert?.server_name || 'srv-hetzner-02'}
+Origen:     ${sampleAlert?.alert_type === 'CLOUD_PROVIDER' ? `${sampleAlert.cloud_provider_name || 'Cloudflare'} (Cloud)` : sampleAlert?.server_name || 'srv-hetzner-02'}
 Categoria:  ${sampleAlert?.category || 'DOCKER'}
 Recurs:     ${sampleAlert?.target_name || 'nasc-backend'}
-Estat nou:  OK / running (healthy)
+Estat nou:  OK / Normalitzat
 Resolt a:   ${sampleAlert?.resolved_at || '2026-11-11 09:44:25 CET'}
 Durada:     ${sampleAlert ? formatDuration(sampleAlert.fired_at, sampleAlert.resolved_at) : '3m 10s'}`}
             </Box>

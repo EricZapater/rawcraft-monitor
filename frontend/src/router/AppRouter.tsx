@@ -10,6 +10,7 @@ import { DashboardView } from '../modules/telemetry/views/DashboardView';
 import { ServerDetailView } from '../modules/telemetry/views/ServerDetailView';
 import { ServerHistoryView } from '../modules/telemetry/views/ServerHistoryView';
 import { AlertsView } from '../modules/alerts/views/AlertsView';
+import { CloudConsumptionView } from '../modules/cloud/views/CloudConsumptionView';
 
 const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const token = useUsersStore((s) => s.token);
@@ -46,6 +47,7 @@ export const AppRouter: React.FC = () => {
           <Route path="servers/:id" element={<ServerDetailView />} />
           <Route path="servers/:id/history" element={<ServerHistoryView />} />
           <Route path="servers/:id/config" element={<ServerConfigYamlView />} />
+          <Route path="cloud" element={<CloudConsumptionView />} />
           <Route path="alerts" element={<AlertsView />} />
           <Route
             path="users"

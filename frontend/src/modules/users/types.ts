@@ -125,6 +125,8 @@ export interface components {
             is_active: boolean;
             /** @description Llista d'UUIDs de servidors autoritzats per a aquest usuari (per a ADMIN té accés a tots). */
             server_ids: string[];
+            /** @description Llista d'UUIDs de proveïdors cloud autoritzats per a aquest usuari (per a ADMIN té accés a tots). */
+            cloud_provider_ids: string[];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -153,6 +155,7 @@ export interface components {
             /** @default true */
             is_active: boolean;
             server_ids?: string[];
+            cloud_provider_ids?: string[];
         };
         UpdateUserRequest: {
             name: string;
@@ -163,6 +166,7 @@ export interface components {
             role: components["schemas"]["UserRole"];
             is_active: boolean;
             server_ids: string[];
+            cloud_provider_ids: string[];
         };
         ErrorResponse: {
             error: string;

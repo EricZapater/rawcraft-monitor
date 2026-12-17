@@ -3,6 +3,7 @@ import type { components, operations } from './types';
 
 export type Alert = components['schemas']['Alert'];
 export type AlertStatus = components['schemas']['AlertStatus'];
+export type AlertType = components['schemas']['AlertType'];
 export type AlertCategory = components['schemas']['AlertCategory'];
 export type AlertSeverity = components['schemas']['AlertSeverity'];
 export type AlertsListResponse = components['schemas']['AlertsListResponse'];

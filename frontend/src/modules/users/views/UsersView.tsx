@@ -18,6 +18,7 @@ import {
 import { useUsersStore } from '../store';
 import type { User, UserRole } from '../api';
 import { useServersStore } from '../../servers/store';
+import { useCloudStore } from '../../cloud/store';
 
 export const UsersView: React.FC = () => {
   const {
@@ -34,6 +35,7 @@ export const UsersView: React.FC = () => {
   } = useUsersStore();
 
   const { servers, fetchServers } = useServersStore();
+  const { providers: cloudProviders, fetchProviders: fetchCloudProviders } = useCloudStore();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -43,6 +45,7 @@ export const UsersView: React.FC = () => {
   const [role, setRole] = useState<UserRole>('USER');
   const [isActive, setIsActive] = useState(true);
   const [selectedServerIds, setSelectedServerIds] = useState<string[]>([]);
+  const [selectedCloudIds, setSelectedCloudIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
@@ -56,7 +59,8 @@ export const UsersView: React.FC = () => {
   useEffect(() => {
     void fetchUsers();
     void fetchServers();
-  }, [fetchUsers, fetchServers]);
+    void fetchCloudProviders();
+  }, [fetchUsers, fetchServers, fetchCloudProviders]);
 
   const serverNameById = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -65,6 +69,14 @@ export const UsersView: React.FC = () => {
     }
     return map;
   }, [servers]);
+
+  const cloudNameById = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of cloudProviders) {
+      map.set(c.id, c.name);
+    }
+    return map;
+  }, [cloudProviders]);
 
   const handleOpenCreate = () => {
     clearUsersError();
@@ -75,6 +87,7 @@ export const UsersView: React.FC = () => {
     setRole('USER');
     setIsActive(true);
     setSelectedServerIds([]);
+    setSelectedCloudIds([]);
     setModalOpen(true);
   };
 
@@ -87,12 +100,19 @@ export const UsersView: React.FC = () => {
     setRole(u.role);
     setIsActive(u.is_active);
     setSelectedServerIds(u.server_ids ?? []);
+    setSelectedCloudIds(u.cloud_provider_ids ?? []);
     setModalOpen(true);
   };
 
   const handleToggleServer = (serverId: string) => {
     setSelectedServerIds((prev) =>
       prev.includes(serverId) ? prev.filter((id) => id !== serverId) : [...prev, serverId]
+    );
+  };
+
+  const handleToggleCloudProvider = (providerId: string) => {
+    setSelectedCloudIds((prev) =>
+      prev.includes(providerId) ? prev.filter((id) => id !== providerId) : [...prev, providerId]
     );
   };
 
@@ -108,6 +128,7 @@ export const UsersView: React.FC = () => {
           role,
           is_active: isActive,
           server_ids: role === 'ADMIN' ? [] : selectedServerIds,
+          cloud_provider_ids: role === 'ADMIN' ? [] : selectedCloudIds,
         });
       } else {
         await createUser({
@@ -117,6 +138,7 @@ export const UsersView: React.FC = () => {
           role,
           is_active: isActive,
           server_ids: role === 'ADMIN' ? [] : selectedServerIds,
+          cloud_provider_ids: role === 'ADMIN' ? [] : selectedCloudIds,
         });
       }
       setModalOpen(false);
@@ -206,7 +228,7 @@ export const UsersView: React.FC = () => {
                   Rol
                 </th>
                 <th style={{ padding: '14px 20px', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
-                  Servidors Autoritzats
+                  Recursos Autoritzats (Servidors &amp; Cloud)
                 </th>
                 <th style={{ padding: '14px 20px', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>
                   Estat
@@ -258,11 +280,11 @@ export const UsersView: React.FC = () => {
                     <td style={{ padding: '16px 20px' }}>
                       {u.role === 'ADMIN' ? (
                         <Typography sx={{ fontSize: 13, color: '#64748b' }}>
-                          Tots els servidors (Accés global)
+                          Tots els servidors i proveïdors cloud (Accés global)
                         </Typography>
-                      ) : u.server_ids && u.server_ids.length > 0 ? (
+                      ) : (u.server_ids?.length || u.cloud_provider_ids?.length) ? (
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                          {u.server_ids.map((sid) => (
+                          {(u.server_ids || []).map((sid) => (
                             <Box
                               key={sid}
                               component="span"
@@ -280,10 +302,28 @@ export const UsersView: React.FC = () => {
                               {serverNameById.get(sid) || sid.slice(0, 8)}
                             </Box>
                           ))}
+                          {(u.cloud_provider_ids || []).map((cid) => (
+                            <Box
+                              key={cid}
+                              component="span"
+                              sx={{
+                                bgcolor: '#fff7ed',
+                                color: '#c2410c',
+                                border: '1px solid #fed7aa',
+                                px: 1,
+                                py: 0.35,
+                                borderRadius: '6px',
+                                fontSize: 12,
+                                fontFamily: '"Roboto Mono", monospace',
+                              }}
+                            >
+                              ☁ {cloudNameById.get(cid) || cid.slice(0, 8)}
+                            </Box>
+                          ))}
                         </Box>
                       ) : (
                         <Typography sx={{ fontSize: 13, color: '#94a3b8' }}>
-                          Cap servidor assignat
+                          Cap recurs assignat
                         </Typography>
                       )}
                     </td>
@@ -543,6 +583,50 @@ export const UsersView: React.FC = () => {
                             <strong>{srv.name}</strong>{' '}
                             <Box component="span" sx={{ color: '#64748b' }}>
                               ({srv.ipv4_address || srv.description || srv.id.slice(0, 8)})
+                            </Box>
+                          </Typography>
+                        }
+                      />
+                    ))
+                  )}
+                </Box>
+
+                <Typography sx={{ fontSize: 13, fontWeight: 500, mb: 0.75, mt: 2 }}>
+                  Proveïdors Cloud autoritzats per a aquest usuari (`cloud_provider_ids`)
+                </Typography>
+                <Box
+                  sx={{
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                    p: 1.5,
+                    bgcolor: '#f8fafc',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.5,
+                    maxHeight: 180,
+                    overflowY: 'auto',
+                  }}
+                >
+                  {cloudProviders.length === 0 ? (
+                    <Typography sx={{ fontSize: 13, color: '#64748b' }}>
+                      Encara no hi ha proveïdors cloud registrats.
+                    </Typography>
+                  ) : (
+                    cloudProviders.map((cp) => (
+                      <FormControlLabel
+                        key={cp.id}
+                        control={
+                          <Checkbox
+                            size="small"
+                            checked={selectedCloudIds.includes(cp.id)}
+                            onChange={() => handleToggleCloudProvider(cp.id)}
+                          />
+                        }
+                        label={
+                          <Typography sx={{ fontSize: 13 }}>
+                            <strong>{cp.name}</strong>{' '}
+                            <Box component="span" sx={{ color: '#64748b' }}>
+                              ({cp.provider_type})
                             </Box>
                           </Typography>
                         }

@@ -94,16 +94,17 @@ func (s *Service) Create(ctx context.Context, req CreateUserRequest) (*User, err
 	}
 
 	u := &User{
-		ID:           uuid.New(),
-		Name:         name,
-		Email:        email,
-		PasswordHash: string(hash),
-		Role:         req.Role,
-		IsActive:     isActive,
-		ServerIDs:    []uuid.UUID{},
+		ID:               uuid.New(),
+		Name:             name,
+		Email:            email,
+		PasswordHash:     string(hash),
+		Role:             req.Role,
+		IsActive:         isActive,
+		ServerIDs:        []uuid.UUID{},
+		CloudProviderIDs: []uuid.UUID{},
 	}
 
-	if err := s.repo.Create(ctx, u, req.ServerIDs); err != nil {
+	if err := s.repo.Create(ctx, u, req.ServerIDs, req.CloudProviderIDs); err != nil {
 		return nil, err
 	}
 	return u, nil
@@ -148,7 +149,7 @@ func (s *Service) Update(ctx context.Context, actorID, targetID uuid.UUID, req U
 		IsActive: req.IsActive,
 	}
 
-	if err := s.repo.Update(ctx, u, newHash, req.ServerIDs); err != nil {
+	if err := s.repo.Update(ctx, u, newHash, req.ServerIDs, req.CloudProviderIDs); err != nil {
 		return nil, err
 	}
 	return u, nil
@@ -199,6 +200,28 @@ func (s *Service) CanAccessServer(ctx context.Context, userID uuid.UUID, role st
 	}
 	for _, id := range ids {
 		if id == serverID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// GetAuthorizedCloudProviderIDs retorna els UUIDs dels proveïdors cloud als quals l'usuari té accés.
+func (s *Service) GetAuthorizedCloudProviderIDs(ctx context.Context, userID uuid.UUID, role string) ([]uuid.UUID, error) {
+	return s.repo.GetUserCloudProviderIDs(ctx, userID, UserRole(role))
+}
+
+// CanAccessCloudProvider comprova si un usuari pot consultar el proveïdor cloud indicat.
+func (s *Service) CanAccessCloudProvider(ctx context.Context, userID uuid.UUID, role string, providerID uuid.UUID) (bool, error) {
+	if UserRole(role) == RoleAdmin {
+		return true, nil
+	}
+	ids, err := s.repo.GetUserCloudProviderIDs(ctx, userID, UserRole(role))
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if id == providerID {
 			return true, nil
 		}
 	}

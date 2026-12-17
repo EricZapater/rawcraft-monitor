@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import { useTelemetryStore } from '../store';
 import type { ServerDashboardSummary } from '../api';
+import { useCloudStore } from '../../cloud/store';
 
 function formatUptime(seconds?: number): string {
   if (!seconds || seconds <= 0) return '—';
@@ -33,14 +34,17 @@ function formatRelativeTime(iso?: string | null): string {
 
 export const DashboardView: React.FC = () => {
   const { dashboard, loading, error, fetchDashboard, clearError } = useTelemetryStore();
+  const { providers: cloudProviders, fetchProviders: fetchCloudProviders } = useCloudStore();
 
   useEffect(() => {
     void fetchDashboard();
+    void fetchCloudProviders();
     const timer = window.setInterval(() => {
       void fetchDashboard();
+      void fetchCloudProviders();
     }, 30000);
     return () => window.clearInterval(timer);
-  }, [fetchDashboard]);
+  }, [fetchDashboard, fetchCloudProviders]);
 
   if (loading && !dashboard) {
     return (
@@ -487,6 +491,83 @@ export const DashboardView: React.FC = () => {
             );
           })}
         </Box>
+      )}
+
+      {/* Resum ràpid de Consums Cloud */}
+      {cloudProviders.length > 0 && (
+        <Paper
+          elevation={0}
+          sx={{
+            mt: 3,
+            border: '1px solid #e2e8f0',
+            borderRadius: '12px',
+            p: 2.5,
+            bgcolor: '#ffffff',
+          }}
+        >
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
+            <Typography sx={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>
+              ☁️ Consums Cloud ({cloudProviders.length} proveïdor{cloudProviders.length > 1 ? 's' : ''})
+            </Typography>
+            <RouterLink to="/cloud" style={{ color: '#1976d2', textDecoration: 'none', fontWeight: 600, fontSize: 13 }}>
+              Veure detall de Consums Cloud →
+            </RouterLink>
+          </Box>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: 'repeat(auto-fit, minmax(260px, 1fr))' },
+              gap: 1.5,
+            }}
+          >
+            {cloudProviders.map((cp) => {
+              const maxPct = Math.max(
+                0,
+                ...(cp.latest_snapshot?.metrics?.summaries?.map((s) => s.percent) ?? [0])
+              );
+              const isCrit = cp.status === 'CRITICAL' || cp.status === 'ERROR';
+              const isWarn = cp.status === 'WARNING';
+              return (
+                <Box
+                  key={cp.id}
+                  sx={{
+                    border: `1px solid ${isCrit ? '#fecaca' : isWarn ? '#fde68a' : '#e2e8f0'}`,
+                    bgcolor: isCrit ? '#fef2f2' : isWarn ? '#fffbeb' : '#f8fafc',
+                    borderRadius: '8px',
+                    p: 1.5,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 1,
+                  }}
+                >
+                  <Box>
+                    <Typography sx={{ fontSize: 13.5, fontWeight: 700, color: '#1e293b' }}>
+                      {cp.name}
+                    </Typography>
+                    <Typography sx={{ fontSize: 12, color: '#64748b' }}>
+                      {cp.provider_type} • Ús màx. quota: <strong>{maxPct.toFixed(1)}%</strong>
+                    </Typography>
+                  </Box>
+                  <Box
+                    component="span"
+                    sx={{
+                      px: 1,
+                      py: 0.3,
+                      borderRadius: '10px',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      bgcolor: isCrit ? '#fee2e2' : isWarn ? '#fef3c7' : '#dcfce7',
+                      color: isCrit ? '#991b1b' : isWarn ? '#92400e' : '#166534',
+                    }}
+                  >
+                    {cp.status}
+                  </Box>
+                </Box>
+              );
+            })}
+          </Box>
+        </Paper>
       )}
     </Box>
   );

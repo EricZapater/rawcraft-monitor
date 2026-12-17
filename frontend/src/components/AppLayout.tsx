@@ -39,6 +39,7 @@ export const AppLayout: React.FC = () => {
   }, [fetchCurrentUser, fetchAlerts]);
 
   const isAdmin = currentUser?.role === 'ADMIN';
+  const canViewCloud = isAdmin || (currentUser?.cloud_provider_ids?.length ?? 0) > 0;
 
   const handleLogout = async () => {
     await logout();
@@ -131,6 +132,12 @@ export const AppLayout: React.FC = () => {
       <NavLink to="/servers" style={navItemStyle} onClick={onItemClick}>
         <span>Inventari &amp; YAML</span>
       </NavLink>
+
+      {canViewCloud && (
+        <NavLink to="/cloud" style={navItemStyle} onClick={onItemClick}>
+          <span>Consums Cloud</span>
+        </NavLink>
+      )}
 
       {isAdmin && (
         <NavLink to="/users" style={navItemStyle} onClick={onItemClick}>

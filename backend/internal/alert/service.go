@@ -80,16 +80,62 @@ func (s *Service) ReportAgentAlertEvent(ctx context.Context, authenticatedServer
 	return result, nil
 }
 
+// ReportCloudAlertEvent registra o resol una alerta originada per un proveïdor cloud (p. ex. Cloudflare)
+// i envia una notificació SMTP quan hi ha una transició d'estat significativa.
+func (s *Service) ReportCloudAlertEvent(ctx context.Context, req CloudAlertEventRequest) (*Alert, error) {
+	if strings.TrimSpace(req.Fingerprint) == "" || strings.TrimSpace(req.TargetName) == "" || strings.TrimSpace(req.Title) == "" {
+		return nil, errors.New("falten camps obligatoris a l'alerta cloud")
+	}
+
+	var (
+		result          *Alert
+		stateTransition bool
+		err             error
+	)
+
+	if req.Status == StatusFiring {
+		result, stateTransition, err = s.repo.UpsertFiringCloudAlert(ctx, req)
+	} else {
+		result, stateTransition, err = s.repo.ResolveCloudAlert(ctx, req)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if stateTransition {
+		subject := fmt.Sprintf("[Rawcraft Monitor] [%s] [Cloud] %s — %s", req.Status, req.CloudProviderName, req.Title)
+		body := fmt.Sprintf(
+			"Proveïdor Cloud: %s (%s)\nEstat: %s\nCategoria: %s\nSeveritat: %s\nRecurs: %s\nMissatge: %s\nData: %s\n",
+			req.CloudProviderName, req.CloudProviderID.String(), req.Status, req.Category, req.Severity,
+			req.TargetName, req.Message, time.Now().Format(time.RFC3339),
+		)
+		smtpCfg := req.SMTP
+		go func() {
+			if err := shared.SendAlertEmail(smtpCfg, subject, body); err != nil {
+				log.Printf("[alert] Error enviant correu SMTP cloud per a %s: %v", req.CloudProviderName, err)
+			}
+		}()
+	}
+
+	return result, nil
+}
+
 func (s *Service) ListAuthorized(ctx context.Context, userID uuid.UUID, role string, filter AlertFilter) (*AlertsListResponse, error) {
 	servers, err := s.serverService.ListAuthorized(ctx, userID, role)
 	if err != nil {
 		return nil, err
 	}
-	authIDs := make([]uuid.UUID, 0, len(servers))
+	authServerIDs := make([]uuid.UUID, 0, len(servers))
 	for _, srv := range servers {
-		authIDs = append(authIDs, srv.ID)
+		authServerIDs = append(authServerIDs, srv.ID)
 	}
-	filter.ServerIDs = authIDs
+	filter.ServerIDs = authServerIDs
+
+	authCloudIDs, err := s.userService.GetAuthorizedCloudProviderIDs(ctx, userID, role)
+	if err != nil {
+		return nil, err
+	}
+	filter.CloudProviderIDs = authCloudIDs
 
 	items, activeCount, err := s.repo.List(ctx, filter)
 	if err != nil {
@@ -102,13 +148,23 @@ func (s *Service) ListAuthorized(ctx context.Context, userID uuid.UUID, role str
 	}, nil
 }
 
+func (s *Service) canAccessAlert(ctx context.Context, userID uuid.UUID, role string, a *Alert) (bool, error) {
+	if a.AlertType == AlertTypeCloudProvider && a.CloudProviderID != nil {
+		return s.userService.CanAccessCloudProvider(ctx, userID, role, *a.CloudProviderID)
+	}
+	if a.ServerID != nil {
+		return s.userService.CanAccessServer(ctx, userID, role, *a.ServerID)
+	}
+	return false, nil
+}
+
 func (s *Service) Acknowledge(ctx context.Context, userID uuid.UUID, role, userEmail string, alertID uuid.UUID) (*Alert, bool, error) {
 	existing, err := s.repo.GetByID(ctx, alertID)
 	if err != nil {
 		return nil, false, err
 	}
 
-	allowed, err := s.userService.CanAccessServer(ctx, userID, role, existing.ServerID)
+	allowed, err := s.canAccessAlert(ctx, userID, role, existing)
 	if err != nil {
 		return nil, false, err
 	}
@@ -129,7 +185,7 @@ func (s *Service) ManualResolve(ctx context.Context, userID uuid.UUID, role, use
 		return nil, false, err
 	}
 
-	allowed, err := s.userService.CanAccessServer(ctx, userID, role, existing.ServerID)
+	allowed, err := s.canAccessAlert(ctx, userID, role, existing)
 	if err != nil {
 		return nil, false, err
 	}

@@ -79,7 +79,9 @@ export interface components {
         /** @enum {string} */
         AlertStatus: "FIRING" | "RESOLVED";
         /** @enum {string} */
-        AlertCategory: "HOST" | "DOCKER" | "HTTP_ENDPOINT" | "POSTGRES" | "HEARTBEAT";
+        AlertType: "SERVER" | "CLOUD_PROVIDER";
+        /** @enum {string} */
+        AlertCategory: "HOST" | "DOCKER" | "HTTP_ENDPOINT" | "POSTGRES" | "HEARTBEAT" | "CLOUD_USAGE";
         /** @enum {string} */
         AlertSeverity: "WARNING" | "CRITICAL";
         AgentAlertEventRequest: {
@@ -104,9 +106,13 @@ export interface components {
         Alert: {
             /** Format: uuid */
             id: string;
+            alert_type: components["schemas"]["AlertType"];
             /** Format: uuid */
-            server_id: string;
-            server_name: string;
+            server_id?: string | null;
+            server_name?: string;
+            /** Format: uuid */
+            cloud_provider_id?: string | null;
+            cloud_provider_name?: string;
             fingerprint: string;
             status: components["schemas"]["AlertStatus"];
             category: components["schemas"]["AlertCategory"];
@@ -178,7 +184,9 @@ export interface operations {
     listAlerts: {
         parameters: {
             query?: {
+                alert_type?: components["schemas"]["AlertType"];
                 server_id?: string;
+                cloud_provider_id?: string;
                 status?: components["schemas"]["AlertStatus"];
                 category?: components["schemas"]["AlertCategory"];
                 severity?: components["schemas"]["AlertSeverity"];

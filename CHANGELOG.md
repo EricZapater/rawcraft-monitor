@@ -5,6 +5,20 @@ Tots els canvis rellevants d'aquest projecte es documenten en aquest fitxer.
 El format es basa en [Keep a Changelog](https://keepachangelog.com/ca/1.0.0/),
 i aquest projecte segueix [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-17
+
+### Added
+- **Nou mòdul «Consums Cloud» (`cloudprovider`) — Cloudflare R2 & AI Gateway**:
+  - **Base de dades (`000004_create_cloud_providers`)**: Noves taules `cloud_providers`, `cloud_usage_snapshots` i `user_cloud_providers` per desar proveïdors (extensible a AWS/GCP), credencials xifrades amb AES-256-GCM (`shared/crypto.go`), historial de consultes i permisos per usuari.
+  - **Collector Cloudflare (`collector_cloudflare.go`)**: Consulta automàtica via GraphQL Analytics API + REST v4 de l'ús mensual de **R2 Storage** (GB emmagatzemats, operacions Class A i Class B) i **AI Gateway** (logs emmagatzemats, peticions del mes, caché hits, errors, tokens i cost estimat) respecte als límits del **Free Tier**.
+  - **Planificació automàtica i a demanda (`worker.go`, `POST /api/v1/cloud-providers/:id/refresh`)**: Lectura automàtica en arrencar el contenidor (`STARTUP`), cada 4 hores (`SCHEDULED`) i a demanda des de la interfície web (`MANUAL`).
+- **Alertes multi-origen (`SERVER` | `CLOUD_PROVIDER`)**:
+  - Generalitzada la taula `alerts` amb `alert_type`, `server_id` opcional, `cloud_provider_id` opcional i nova categoria `CLOUD_USAGE`.
+  - Avaluació automàtica de quotes amb llindars **80% (`WARNING`)**, **95% (`CRITICAL`)** i histèresi de normalització al **78%** amb enviament de correus SMTP.
+- **Interfície web i permisos**:
+  - Nou grup **«Consums Cloud»** (`/cloud`) al menú lateral amb barres de progrés, desglossament per buckets R2 / models d'AI Gateway, històric de lectures, botó **«Actualitzar ara»** i modal de configuració.
+  - Filtres d'origen i categoria `CLOUD_USAGE` a **Alertes** (`AlertsView.tsx`), assignació de proveïdors cloud per usuari a **Usuaris i Permisos** (`UsersView.tsx`) i resum al **Dashboard** (`DashboardView.tsx`).
+
 ## [0.3.4] - 2026-11-14
 
 ### Fixed

@@ -13,6 +13,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"rawcraft-monitor/backend/internal/alert"
+	"rawcraft-monitor/backend/internal/cloudprovider"
 	"rawcraft-monitor/backend/internal/containerlog"
 	"rawcraft-monitor/backend/internal/db"
 	"rawcraft-monitor/backend/internal/server"
@@ -67,9 +68,14 @@ func main() {
 	logService := containerlog.NewService(logRepo, serverService)
 	logHandler := containerlog.NewHandler(logService, serverService.ValidateAgentKey)
 
-	// Workers en segon pla: Heartbeat cada minut, Purga diària de telemetria i Purga de logs (30 dies)
+	cloudRepo := cloudprovider.NewRepository(pool)
+	cloudService := cloudprovider.NewService(cloudRepo, userService, alertService)
+	cloudHandler := cloudprovider.NewHandler(cloudService)
+
+	// Workers en segon pla: Heartbeat cada minut, Purga diària de telemetria, Purga de logs (30 dies) i Consums Cloud (inici + 4h)
 	alertService.StartHeartbeatWorker(ctx)
 	telemetryService.StartRetentionWorker(ctx)
+	cloudService.StartWorker(ctx)
 
 	go func() {
 		// Purga diària de container_logs (> 30 dies)
@@ -106,6 +112,7 @@ func main() {
 		telemetryHandler.RegisterRoutes(v1)
 		alertHandler.RegisterRoutes(v1)
 		logHandler.RegisterRoutes(v1)
+		cloudHandler.RegisterRoutes(v1)
 	}
 
 	port := os.Getenv("PORT")

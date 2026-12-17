@@ -69,9 +69,15 @@ func (h *Handler) ListAlerts(c *gin.Context) {
 	role := shared.GetAuthUserRole(c)
 
 	var filter AlertFilter
+	filter.AlertType = c.Query("alert_type")
 	if srvStr := c.Query("server_id"); srvStr != "" {
 		if parsed, err := uuid.Parse(srvStr); err == nil {
 			filter.ServerID = &parsed
+		}
+	}
+	if cpStr := c.Query("cloud_provider_id"); cpStr != "" {
+		if parsed, err := uuid.Parse(cpStr); err == nil {
+			filter.CloudProviderID = &parsed
 		}
 	}
 	filter.Status = c.Query("status")

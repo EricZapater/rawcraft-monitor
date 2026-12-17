@@ -46,6 +46,12 @@ func (r *Repository) GetByEmail(ctx context.Context, email string) (*User, error
 		return nil, err
 	}
 	u.ServerIDs = serverIDs
+
+	cloudProviderIDs, err := r.GetUserCloudProviderIDs(ctx, u.ID, u.Role)
+	if err != nil {
+		return nil, err
+	}
+	u.CloudProviderIDs = cloudProviderIDs
 	return &u, nil
 }
 
@@ -70,6 +76,12 @@ func (r *Repository) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
 		return nil, err
 	}
 	u.ServerIDs = serverIDs
+
+	cloudProviderIDs, err := r.GetUserCloudProviderIDs(ctx, u.ID, u.Role)
+	if err != nil {
+		return nil, err
+	}
+	u.CloudProviderIDs = cloudProviderIDs
 	return &u, nil
 }
 
@@ -103,9 +115,47 @@ func (r *Repository) List(ctx context.Context) ([]User, error) {
 			return nil, err
 		}
 		users[i].ServerIDs = ids
+
+		cloudIDs, err := r.GetUserCloudProviderIDs(ctx, users[i].ID, users[i].Role)
+		if err != nil {
+			return nil, err
+		}
+		users[i].CloudProviderIDs = cloudIDs
 	}
 
 	return users, nil
+}
+
+func (r *Repository) GetUserCloudProviderIDs(ctx context.Context, userID uuid.UUID, role UserRole) ([]uuid.UUID, error) {
+	var rows pgx.Rows
+	var err error
+	if role == RoleAdmin {
+		rows, err = r.pool.Query(ctx, `
+			SELECT id FROM cloud_providers WHERE deleted_at IS NULL ORDER BY created_at ASC
+		`)
+	} else {
+		rows, err = r.pool.Query(ctx, `
+			SELECT ucp.cloud_provider_id
+			FROM user_cloud_providers ucp
+			JOIN cloud_providers cp ON cp.id = ucp.cloud_provider_id
+			WHERE ucp.user_id = $1 AND cp.deleted_at IS NULL
+			ORDER BY cp.created_at ASC
+		`, userID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make([]uuid.UUID, 0)
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func (r *Repository) GetUserServerIDs(ctx context.Context, userID uuid.UUID, role UserRole) ([]uuid.UUID, error) {
@@ -140,7 +190,7 @@ func (r *Repository) GetUserServerIDs(ctx context.Context, userID uuid.UUID, rol
 	return ids, rows.Err()
 }
 
-func (r *Repository) Create(ctx context.Context, u *User, serverIDs []uuid.UUID) error {
+func (r *Repository) Create(ctx context.Context, u *User, serverIDs, cloudProviderIDs []uuid.UUID) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -177,6 +227,17 @@ func (r *Repository) Create(ctx context.Context, u *User, serverIDs []uuid.UUID)
 		}
 	}
 
+	for _, cpID := range cloudProviderIDs {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO user_cloud_providers (user_id, cloud_provider_id)
+			SELECT $1, $2 WHERE EXISTS(SELECT 1 FROM cloud_providers WHERE id = $2 AND deleted_at IS NULL)
+			ON CONFLICT DO NOTHING
+		`, u.ID, cpID)
+		if err != nil {
+			return err
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -186,10 +247,16 @@ func (r *Repository) Create(ctx context.Context, u *User, serverIDs []uuid.UUID)
 		return err
 	}
 	u.ServerIDs = assigned
+
+	assignedCloud, err := r.GetUserCloudProviderIDs(ctx, u.ID, u.Role)
+	if err != nil {
+		return err
+	}
+	u.CloudProviderIDs = assignedCloud
 	return nil
 }
 
-func (r *Repository) Update(ctx context.Context, u *User, newPasswordHash *string, serverIDs []uuid.UUID) error {
+func (r *Repository) Update(ctx context.Context, u *User, newPasswordHash *string, serverIDs, cloudProviderIDs []uuid.UUID) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -242,6 +309,20 @@ func (r *Repository) Update(ctx context.Context, u *User, newPasswordHash *strin
 		}
 	}
 
+	if _, err := tx.Exec(ctx, `DELETE FROM user_cloud_providers WHERE user_id = $1`, u.ID); err != nil {
+		return err
+	}
+	for _, cpID := range cloudProviderIDs {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO user_cloud_providers (user_id, cloud_provider_id)
+			SELECT $1, $2 WHERE EXISTS(SELECT 1 FROM cloud_providers WHERE id = $2 AND deleted_at IS NULL)
+			ON CONFLICT DO NOTHING
+		`, u.ID, cpID)
+		if err != nil {
+			return err
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -251,6 +332,12 @@ func (r *Repository) Update(ctx context.Context, u *User, newPasswordHash *strin
 		return err
 	}
 	u.ServerIDs = assigned
+
+	assignedCloud, err := r.GetUserCloudProviderIDs(ctx, u.ID, u.Role)
+	if err != nil {
+		return err
+	}
+	u.CloudProviderIDs = assignedCloud
 	return nil
 }
 
